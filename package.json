@@ -1,0 +1,130 @@
+{
+  "name": "rsync-sync",
+  "displayName": "Rsync Sync",
+  "description": "Sync local workspace with a remote server via rsync over SSH (reuses ~/.ssh/config). Works in VS Code and Cursor.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "rsync",
+    "sync",
+    "ssh",
+    "remote",
+    "deploy"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      { "command": "rsyncSync.pushAll", "title": "Rsync: Push All to Remote" },
+      { "command": "rsyncSync.pullAll", "title": "Rsync: Pull All from Remote" },
+      { "command": "rsyncSync.pushFile", "title": "Rsync: Push Current File" },
+      { "command": "rsyncSync.pullFile", "title": "Rsync: Pull Current File from Remote" },
+      { "command": "rsyncSync.toggleWatch", "title": "Rsync: Toggle Watch Mode" },
+      { "command": "rsyncSync.toggleSyncOnSave", "title": "Rsync: Toggle Sync on Save" },
+      { "command": "rsyncSync.showLog", "title": "Rsync: Show Output" }
+    ],
+    "menus": {
+      "explorer/context": [
+        { "command": "rsyncSync.pushFile", "group": "rsyncSync@1", "when": "resourceScheme == file" },
+        { "command": "rsyncSync.pullFile", "group": "rsyncSync@2", "when": "resourceScheme == file" }
+      ],
+      "editor/context": [
+        { "command": "rsyncSync.pushFile", "group": "rsyncSync@1" },
+        { "command": "rsyncSync.pullFile", "group": "rsyncSync@2" }
+      ]
+    },
+    "configuration": {
+      "title": "Rsync Sync",
+      "properties": {
+        "rsyncSync.sshHost": {
+          "type": "string",
+          "default": "",
+          "description": "SSH host alias defined in ~/.ssh/config (e.g. 'myserver'). Authentication, jump hosts and key paths are read from your SSH config."
+        },
+        "rsyncSync.remotePath": {
+          "type": "string",
+          "default": "",
+          "description": "Absolute path on the remote host that mirrors the local workspace root."
+        },
+        "rsyncSync.localPath": {
+          "type": "string",
+          "default": "",
+          "description": "Local root to sync. Empty means the first workspace folder."
+        },
+        "rsyncSync.syncOnSave": {
+          "type": "boolean",
+          "default": false,
+          "description": "Push the saved file to remote on every save."
+        },
+        "rsyncSync.watch": {
+          "type": "boolean",
+          "default": false,
+          "description": "Watch the workspace and auto-push on create/change/delete."
+        },
+        "rsyncSync.allowPull": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable pull commands (remote -> local). Disable to make sync push-only."
+        },
+        "rsyncSync.deleteOnSync": {
+          "type": "boolean",
+          "default": false,
+          "description": "Pass --delete to rsync on full push/pull. WARNING: removes files at the destination that don't exist at the source."
+        },
+        "rsyncSync.respectGitignore": {
+          "type": "boolean",
+          "default": true,
+          "description": "Honor .gitignore rules during sync (rsync --filter=':- .gitignore')."
+        },
+        "rsyncSync.excludes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [".git", "node_modules", ".DS_Store"],
+          "description": "Patterns passed to rsync --exclude=."
+        },
+        "rsyncSync.extraArgs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Extra arguments forwarded to rsync (e.g. \"--dry-run\", \"--chmod=Du=rwx,Dgo=rx,Fu=rw,Fgo=r\")."
+        },
+        "rsyncSync.rsyncPath": {
+          "type": "string",
+          "default": "rsync",
+          "description": "Path to the local rsync binary."
+        },
+        "rsyncSync.sshConfigPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional explicit path to an SSH config file. Empty uses ssh's default (~/.ssh/config)."
+        },
+        "rsyncSync.showStatusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show sync status in the status bar."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -w -p .",
+    "package": "vsce package",
+    "vscode:prepublish": "npm run compile"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.5",
+    "@vscode/vsce": "^2.24.0"
+  }
+}
