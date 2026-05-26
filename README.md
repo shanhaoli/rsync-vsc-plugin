@@ -37,7 +37,7 @@ existing `~/.ssh/config` — the extension never touches keys or passwords.
 
 1. Build / install the extension (see *Build* below).
 2. Open the project you want to sync in VS Code or Cursor.
-3. Add to the workspace's `.vscode/settings.json`:
+3. Add to the workspace folder's `.vscode/settings.json`:
 
    ```json
    {
@@ -51,8 +51,18 @@ existing `~/.ssh/config` — the extension never touches keys or passwords.
    }
    ```
 
-4. Run **Rsync: Push All to Remote** from the command palette (`Cmd/Ctrl+Shift+P`)
-   to perform the first full upload.
+   > **About the local path:** you don't normally need to set it. The local
+   > root is automatically the workspace folder this `settings.json` belongs to.
+   > For example, if `settings.json` lives at `~/code/myproject/.vscode/`, then
+   > `~/code/myproject` is the local root and `rsyncSync.remotePath`
+   > (`/home/deploy/myproject`) is the remote mirror of that directory.
+   >
+   > Only set `rsyncSync.localPath` when you want to sync a **subdirectory**
+   > (or a path outside the workspace), e.g. only sync `apps/web/` from a
+   > monorepo. It accepts an absolute path.
+
+4. Run **Rsync: Push All Folders to Remote** from the command palette
+   (`Cmd/Ctrl+Shift+P`) to perform the first full upload.
 
 ## Configuration
 
@@ -60,7 +70,7 @@ existing `~/.ssh/config` — the extension never touches keys or passwords.
 |---|---|---|
 | `rsyncSync.sshHost` | `""` | Host alias from `~/.ssh/config`. **Required.** |
 | `rsyncSync.remotePath` | `""` | Absolute remote path to mirror the workspace. **Required.** |
-| `rsyncSync.localPath` | `""` | Local root; empty = first workspace folder. |
+| `rsyncSync.localPath` | `""` | Absolute local root. Empty = the workspace folder this setting belongs to (recommended). Set it only to sync a subdirectory or a path outside the workspace. |
 | `rsyncSync.syncOnSave` | `false` | Push the saved file on every `Cmd/Ctrl+S`. |
 | `rsyncSync.watch` | `false` | Watch the workspace and auto-push on changes (incl. deletes). |
 | `rsyncSync.allowPull` | `true` | Whether `pull*` commands are enabled. |
@@ -109,8 +119,12 @@ my.code-workspace               // workspace-level: shared host
 └─ folderB/.vscode/settings.json   // overrides sshHost + remotePath for folderB
 ```
 
-`Push All` / `Pull All` iterate over every workspace folder and use that
-folder's effective configuration.
+For each folder, the local path is **the folder itself** unless you
+explicitly set `rsyncSync.localPath`. So `folderA/.vscode/settings.json`
+with `"rsyncSync.remotePath": "/srv/A"` makes `folderA` ⟷ `myserver:/srv/A`.
+
+`Push All Folders` / `Pull All Folders` iterate over every workspace folder
+and use that folder's effective configuration.
 
 ## Localization
 
@@ -123,11 +137,16 @@ The extension calls `rsync` via `child_process.spawn` with an argv array
 (no shell, no string interpolation), e.g.:
 
 ```
-rsync -az --info=stats2,progress2 --human-readable \
+rsync -avz --stats \
   --filter=:- .gitignore --exclude=.git --exclude=node_modules \
-  -e "ssh" \
+  -e "ssh -o RemoteCommand=none -T" \
   /Users/me/proj/src/app.ts  myserver:/home/deploy/myproject/src/app.ts
 ```
+
+`RemoteCommand=none` neutralizes any `RemoteCommand` set in `~/.ssh/config`
+for this host (otherwise ssh refuses with *"Cannot execute command-line and
+remote command."*). For directory sync, the local path gets a trailing `/`
+so rsync mirrors **contents**, not the directory itself.
 
 Same-path operations are queued serially; different paths run in parallel.
 
