@@ -268,19 +268,14 @@ export class SyncManager {
       const extra: string[] = [];
       if (forceDelete) extra.push('--delete');
 
-      let remoteRel = remoteRelPath;
-      if (remoteTrailingSlash) {
-        if (remoteRel === '') remoteRel = '/';
-        else if (!remoteRel.endsWith('/')) remoteRel = remoteRel + '/';
-      }
-
       try {
         const argv = buildArgs({
           cfg,
           direction,
           localPath,
-          remoteRelPath: remoteRel,
+          remoteRelPath,
           isFullSync,
+          appendRemoteSlash: !!remoteTrailingSlash,
           extraArgs: extra,
         });
         const result = await runRsync(cfg.rsyncPath, argv, this.logger);

@@ -13,6 +13,8 @@ export interface BuildArgsInput {
   remoteRelPath: string;
   /** Whether this is a full directory sync (enables --delete if configured). */
   isFullSync: boolean;
+  /** If true, ensure the final remote path ends with '/' (rsync "contents of dir"). */
+  appendRemoteSlash?: boolean;
   /** Override for --dry-run etc. */
   extraArgs?: string[];
 }
@@ -53,7 +55,12 @@ export function buildArgs(input: BuildArgsInput): string[] {
   if (input.extraArgs && input.extraArgs.length) args.push(...input.extraArgs);
   if (cfg.extraArgs.length) args.push(...cfg.extraArgs);
 
-  const remoteFull = joinRemote(cfg.remotePath, remoteRelPath);
+  // remoteRelPath is ALWAYS relative to cfg.remotePath. A trailing '/' on the
+  // last segment is preserved so rsync mirrors directory contents (not the dir).
+  // Local absolute paths must never appear here — that would mean the caller
+  // bypassed remote-root scoping and would risk syncing to the remote's '/'.
+  let remoteFull = joinRemote(cfg.remotePath, remoteRelPath);
+  if (input.appendRemoteSlash && !remoteFull.endsWith('/')) remoteFull += '/';
   const remoteSpec = `${cfg.sshHost}:${remoteFull}`;
 
   if (direction === 'push') {
@@ -65,12 +72,18 @@ export function buildArgs(input: BuildArgsInput): string[] {
   return args;
 }
 
-/** Join remote root and a relative subpath, preserving trailing slash semantics from rel. */
+/**
+ * Join the remote root and a relative subpath. `rel` is treated as relative
+ * even when it starts with '/' (a leading slash is stripped), so a malformed
+ * caller can never escape `root` and target the remote filesystem root.
+ * Trailing slashes on `rel` are preserved (rsync directory-contents semantics).
+ */
 export function joinRemote(root: string, rel: string): string {
   if (!rel) return root;
   const cleanRoot = root.replace(/\/+$/, '');
-  if (rel.startsWith('/')) return rel; // absolute relative — let caller decide
-  return `${cleanRoot}/${rel}`;
+  const cleanRel = rel.replace(/^\/+/, '');
+  if (!cleanRel) return cleanRoot + '/'; // rel was just '/', meaning "contents of root"
+  return `${cleanRoot}/${cleanRel}`;
 }
 
 export interface RunResult {
