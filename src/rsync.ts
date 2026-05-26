@@ -40,7 +40,11 @@ export function buildArgs(input: BuildArgsInput): string[] {
   }
 
   // SSH transport. Use array form for -e so spawn receives a single argv token.
-  const sshParts = ['ssh'];
+  // -o RemoteCommand=none: override any RemoteCommand set in ~/.ssh/config for
+  //   this host (rsync supplies its own --server command; the two conflict and
+  //   ssh aborts with "Cannot execute command-line and remote command.").
+  // -T: disable pseudo-terminal allocation; rsync drives stdio directly.
+  const sshParts = ['ssh', '-o', 'RemoteCommand=none', '-T'];
   if (cfg.sshConfigPath) {
     sshParts.push('-F', cfg.sshConfigPath);
   }
