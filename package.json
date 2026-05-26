@@ -25,29 +25,89 @@
   ],
   "contributes": {
     "commands": [
-      { "command": "rsyncSync.push", "title": "%cmd.push%", "category": "Rsync" },
-      { "command": "rsyncSync.pull", "title": "%cmd.pull%", "category": "Rsync" },
-      { "command": "rsyncSync.pushAll", "title": "%cmd.pushAll%", "category": "Rsync" },
-      { "command": "rsyncSync.pullAll", "title": "%cmd.pullAll%", "category": "Rsync" },
-      { "command": "rsyncSync.pushFile", "title": "%cmd.pushFile%", "category": "Rsync" },
-      { "command": "rsyncSync.pullFile", "title": "%cmd.pullFile%", "category": "Rsync" },
-      { "command": "rsyncSync.toggleWatch", "title": "%cmd.toggleWatch%", "category": "Rsync" },
-      { "command": "rsyncSync.toggleSyncOnSave", "title": "%cmd.toggleSyncOnSave%", "category": "Rsync" },
-      { "command": "rsyncSync.showLog", "title": "%cmd.showLog%", "category": "Rsync" }
+      {
+        "command": "rsyncSync.push",
+        "title": "%cmd.push%",
+        "category": "Rsync"
+      },
+      {
+        "command": "rsyncSync.pull",
+        "title": "%cmd.pull%",
+        "category": "Rsync"
+      },
+      {
+        "command": "rsyncSync.pushAll",
+        "title": "%cmd.pushAll%",
+        "category": "Rsync"
+      },
+      {
+        "command": "rsyncSync.pullAll",
+        "title": "%cmd.pullAll%",
+        "category": "Rsync"
+      },
+      {
+        "command": "rsyncSync.pushFile",
+        "title": "%cmd.pushFile%",
+        "category": "Rsync"
+      },
+      {
+        "command": "rsyncSync.pullFile",
+        "title": "%cmd.pullFile%",
+        "category": "Rsync"
+      },
+      {
+        "command": "rsyncSync.toggleWatch",
+        "title": "%cmd.toggleWatch%",
+        "category": "Rsync"
+      },
+      {
+        "command": "rsyncSync.toggleSyncOnSave",
+        "title": "%cmd.toggleSyncOnSave%",
+        "category": "Rsync"
+      },
+      {
+        "command": "rsyncSync.showLog",
+        "title": "%cmd.showLog%",
+        "category": "Rsync"
+      }
     ],
     "menus": {
       "explorer/context": [
-        { "command": "rsyncSync.push", "group": "rsyncSync@1", "when": "resourceScheme == file" },
-        { "command": "rsyncSync.pull", "group": "rsyncSync@2", "when": "resourceScheme == file && config.rsyncSync.allowPull" }
+        {
+          "command": "rsyncSync.push",
+          "group": "rsyncSync@1",
+          "when": "resourceScheme == file"
+        },
+        {
+          "command": "rsyncSync.pull",
+          "group": "rsyncSync@2",
+          "when": "resourceScheme == file && config.rsyncSync.allowPull"
+        }
       ],
       "editor/context": [
-        { "command": "rsyncSync.push", "group": "rsyncSync@1" },
-        { "command": "rsyncSync.pull", "group": "rsyncSync@2", "when": "config.rsyncSync.allowPull" }
+        {
+          "command": "rsyncSync.push",
+          "group": "rsyncSync@1"
+        },
+        {
+          "command": "rsyncSync.pull",
+          "group": "rsyncSync@2",
+          "when": "config.rsyncSync.allowPull"
+        }
       ],
       "commandPalette": [
-        { "command": "rsyncSync.pull", "when": "config.rsyncSync.allowPull" },
-        { "command": "rsyncSync.pullAll", "when": "config.rsyncSync.allowPull" },
-        { "command": "rsyncSync.pullFile", "when": "config.rsyncSync.allowPull" }
+        {
+          "command": "rsyncSync.pull",
+          "when": "config.rsyncSync.allowPull"
+        },
+        {
+          "command": "rsyncSync.pullAll",
+          "when": "config.rsyncSync.allowPull"
+        },
+        {
+          "command": "rsyncSync.pullFile",
+          "when": "config.rsyncSync.allowPull"
+        }
       ]
     },
     "configuration": {
@@ -103,14 +163,22 @@
         },
         "rsyncSync.excludes": {
           "type": "array",
-          "items": { "type": "string" },
-          "default": [".git", "node_modules", ".DS_Store"],
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".git",
+            "node_modules",
+            ".DS_Store"
+          ],
           "scope": "resource",
           "description": "%cfg.excludes%"
         },
         "rsyncSync.extraArgs": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "scope": "resource",
           "description": "%cfg.extraArgs%"
@@ -140,12 +208,18 @@
     "compile": "tsc -p .",
     "watch": "tsc -w -p .",
     "package": "vsce package --allow-missing-repository",
-    "vscode:prepublish": "npm run compile"
+    "vscode:prepublish": "npm run compile",
+    "release": "standard-version",
+    "release:dry": "standard-version --dry-run",
+    "release:patch": "standard-version --release-as patch",
+    "release:minor": "standard-version --release-as minor",
+    "release:major": "standard-version --release-as major"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.85.0",
-    "typescript": "^5.4.5",
-    "@vscode/vsce": "^2.24.0"
+    "@vscode/vsce": "^2.24.0",
+    "standard-version": "^9.5.0",
+    "typescript": "^5.4.5"
   }
 }
