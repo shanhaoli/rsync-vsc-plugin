@@ -21,7 +21,10 @@ export interface BuildArgsInput {
 export function buildArgs(input: BuildArgsInput): string[] {
   const { cfg, direction, localPath, remoteRelPath, isFullSync } = input;
 
-  const args: string[] = ['-az', '--info=stats2,progress2', '--human-readable'];
+  // -a archive, -z compress, -v verbose, --stats summary at end.
+  // Avoid --info=... and --human-readable: they're rsync 3.1+ and macOS ships
+  // openrsync / rsync 2.6.9 by default which rejects them.
+  const args: string[] = ['-avz', '--stats'];
 
   if (cfg.respectGitignore) {
     // Honor .gitignore at every level. Files explicitly excluded by .gitignore won't be sent.
