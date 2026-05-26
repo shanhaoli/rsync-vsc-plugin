@@ -1,0 +1,28 @@
+{
+  "ext.displayName": "Rsync 同步",
+  "ext.description": "透過 rsync over SSH 在本機工作區與遠端伺服器之間同步（沿用 ~/.ssh/config）。支援多根工作區、三層設定，提供英文 / 簡體中文 / 繁體中文。",
+
+  "cmd.push": "推送到遠端",
+  "cmd.pull": "從遠端拉取",
+  "cmd.pushAll": "將所有資料夾推送到遠端",
+  "cmd.pullAll": "從遠端拉取所有資料夾",
+  "cmd.pushFile": "推送（檔案或資料夾）到遠端",
+  "cmd.pullFile": "從遠端拉取（檔案或資料夾）",
+  "cmd.toggleWatch": "切換監聽模式",
+  "cmd.toggleSyncOnSave": "切換「儲存時同步」",
+  "cmd.showLog": "顯示輸出",
+
+  "cfg.sshHost": "在 ~/.ssh/config 中定義的 SSH 主機別名（例如 'myserver'）。驗證、跳板主機、金鑰路徑全部沿用您的 SSH 設定。",
+  "cfg.remotePath": "遠端主機上的絕對路徑，與該工作區資料夾對應。",
+  "cfg.localPath": "要同步的本機根目錄。留空 = 該設定所屬的工作區資料夾。",
+  "cfg.syncOnSave": "每次儲存時將該檔案推送到遠端。",
+  "cfg.watch": "監聽該工作區資料夾，在新增 / 修改 / 刪除時自動推送。",
+  "cfg.allowPull": "啟用拉取指令（遠端 → 本機）。關閉後變為僅推送模式。",
+  "cfg.deleteOnSync": "整個目錄同步時為 rsync 加上 --delete。警告：會刪除目的端不存在於來源端的檔案。",
+  "cfg.respectGitignore": "同步時遵守 .gitignore（rsync --filter=':- .gitignore'）。",
+  "cfg.excludes": "傳給 rsync 的 --exclude= 模式清單。",
+  "cfg.extraArgs": "額外傳給 rsync 的參數（例如 \"--dry-run\"、\"--progress\"）。",
+  "cfg.rsyncPath": "本機 rsync 可執行檔路徑。",
+  "cfg.sshConfigPath": "可選的 SSH 設定檔路徑，留空則使用 ssh 預設（~/.ssh/config）。",
+  "cfg.showStatusBar": "在狀態列顯示同步狀態。"
+}

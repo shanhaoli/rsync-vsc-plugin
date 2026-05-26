@@ -18,8 +18,13 @@ export interface RsyncConfig {
 
 export const SECTION = 'rsyncSync';
 
-export function readConfig(): RsyncConfig {
-  const c = vscode.workspace.getConfiguration(SECTION);
+/**
+ * Read merged config. When `scope` is provided, VS Code merges
+ * Folder > Workspace > User settings per-key (Folder wins).
+ * When omitted, only Workspace and User are merged.
+ */
+export function readConfig(scope?: vscode.Uri): RsyncConfig {
+  const c = vscode.workspace.getConfiguration(SECTION, scope);
   return {
     sshHost: (c.get<string>('sshHost') ?? '').trim(),
     remotePath: (c.get<string>('remotePath') ?? '').trim(),
@@ -51,11 +56,29 @@ export function validate(cfg: RsyncConfig): ValidationError | null {
   return null;
 }
 
-/** Update a configuration key in workspace settings (creates .vscode/settings.json). */
-export async function updateWorkspace<K extends keyof RsyncConfig>(
+/**
+ * Resolve the local root for a URI:
+ *   1. Folder-scoped `localPath` setting if non-empty.
+ *   2. The workspace folder that contains the URI.
+ *   3. The first workspace folder (no URI given).
+ */
+export function resolveLocalRoot(scope?: vscode.Uri): string | undefined {
+  const cfg = readConfig(scope);
+  if (cfg.localPath) return cfg.localPath;
+  if (scope) {
+    const f = vscode.workspace.getWorkspaceFolder(scope);
+    if (f) return f.uri.fsPath;
+  }
+  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+}
+
+/** Update a configuration key in the chosen scope. */
+export async function updateConfig<K extends keyof RsyncConfig>(
   key: K,
   value: RsyncConfig[K],
+  target: vscode.ConfigurationTarget,
+  scope?: vscode.Uri,
 ): Promise<void> {
-  const c = vscode.workspace.getConfiguration(SECTION);
-  await c.update(key as string, value, vscode.ConfigurationTarget.Workspace);
+  const c = vscode.workspace.getConfiguration(SECTION, scope);
+  await c.update(key as string, value, target);
 }

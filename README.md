@@ -6,12 +6,16 @@ existing `~/.ssh/config` — the extension never touches keys or passwords.
 
 ## Features
 
-- Push / pull the whole workspace, or just a single file.
-- Optional **sync on save** (per workspace).
-- Optional **watch mode** (auto-push on create / change / delete).
+- Push / pull a single file **or a whole directory** (right-click in the Explorer).
+- Push / pull every workspace folder at once.
+- Multi-root **workspace** support — each folder can target a different SSH host / remote path.
+- Three-tier configuration: **Folder > Workspace > User** (per-key merge, folder wins).
+- Optional **sync on save** (per folder).
+- Optional **watch mode** (auto-push on create / change / delete, per folder).
 - Optional **pull** (`remote → local`); can be disabled to make sync push-only.
 - Honors `.gitignore` by default (`rsync --filter=':- .gitignore'`).
 - Status bar indicator + dedicated Output channel with full rsync logs.
+- Localized: English, 简体中文, 繁體中文 (follows the IDE's display language).
 - Works in both VS Code and Cursor (Cursor reuses the VS Code extension API).
 
 ## Requirements
@@ -73,15 +77,45 @@ only what you want.
 
 ## Commands
 
-- **Rsync: Push All to Remote** — full workspace → remote.
-- **Rsync: Pull All from Remote** — remote → full workspace.
-- **Rsync: Push Current File**
-- **Rsync: Pull Current File from Remote**
+- **Rsync: Push to Remote** — push the current file or folder (right-click target).
+- **Rsync: Pull from Remote** — pull the current file or folder.
+- **Rsync: Push All Folders to Remote** — push every workspace folder.
+- **Rsync: Pull All Folders from Remote** — pull every workspace folder.
 - **Rsync: Toggle Watch Mode**
 - **Rsync: Toggle Sync on Save**
 - **Rsync: Show Output** — open the log channel.
 
-The two file commands also appear in the editor and Explorer right-click menus.
+`Push` / `Pull` also appear in the editor and Explorer right-click menus —
+they auto-detect whether the target is a file or a directory and rsync recursively.
+
+## Multi-root workspaces and config tiers
+
+Settings are merged per key in this order (later wins):
+
+```
+User  <  Workspace  <  Workspace Folder
+```
+
+This means in a multi-root workspace each folder can have its own
+`.vscode/settings.json` with a different `sshHost` / `remotePath`,
+while shared settings (e.g. `excludes`, `respectGitignore`) live in the
+workspace or user scope.
+
+Example layout:
+
+```
+my.code-workspace               // workspace-level: shared host
+├─ folderA/.vscode/settings.json   // overrides remotePath for folderA
+└─ folderB/.vscode/settings.json   // overrides sshHost + remotePath for folderB
+```
+
+`Push All` / `Pull All` iterate over every workspace folder and use that
+folder's effective configuration.
+
+## Localization
+
+The extension follows the IDE's display language (`Configure Display Language`).
+Bundled translations: `en`, `zh-cn`, `zh-tw`. Missing keys fall back to English.
 
 ## How it works
 

@@ -1,34 +1,52 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
+import * as fs from 'fs';
 import { Logger } from './logger';
 import { StatusBar } from './statusBar';
-import { RsyncConfig, readConfig, validate } from './config';
+import { RsyncConfig, readConfig, validate, resolveLocalRoot } from './config';
 import { buildArgs, runRsync, Direction } from './rsync';
+
+type Op = 'push' | 'pull';
+type Kind = 'file' | 'dir';
+
+interface RunOpts {
+  cfg: RsyncConfig;
+  direction: Direction;
+  localPath: string;
+  remoteRelPath: string;
+  isFullSync: boolean;
+  label: string;
+  key: string;
+  forceDelete?: boolean;
+  remoteTrailingSlash?: boolean;
+}
 
 export class SyncManager {
   private logger: Logger;
   private statusBar: StatusBar;
-  /** Per-path serial queues so the same file can't be rsynced concurrently. */
+  /** Per-path serial queues so the same target can't be rsynced concurrently. */
   private queues = new Map<string, Promise<void>>();
   private saveListener?: vscode.Disposable;
-  private watcher?: vscode.FileSystemWatcher;
-  private watcherDisposables: vscode.Disposable[] = [];
+  /** One watcher per workspace folder so each folder's config drives its own sync. */
+  private watchers = new Map<string, { watcher: vscode.FileSystemWatcher; disposables: vscode.Disposable[] }>();
 
   constructor(logger: Logger, statusBar: StatusBar) {
     this.logger = logger;
     this.statusBar = statusBar;
   }
 
-  /** Apply current configuration: install/uninstall save listener and watcher. */
+  /** Apply current configuration: install/uninstall save listener and per-folder watchers. */
   applyConfig(): void {
-    const cfg = readConfig();
-    this.refreshStatusBar(cfg);
+    this.refreshStatusBar();
 
-    // Save listener
-    if (cfg.syncOnSave) {
+    // Save listener — single global listener, dispatches by document URI.
+    const anySaveOn = this.anyFolderHas('syncOnSave');
+    if (anySaveOn) {
       if (!this.saveListener) {
         this.saveListener = vscode.workspace.onDidSaveTextDocument((doc) => {
           if (doc.uri.scheme !== 'file') return;
+          const cfg = readConfig(doc.uri);
+          if (!cfg.syncOnSave) return;
           this.pushFile(doc.uri).catch(() => {/* logged */});
         });
       }
@@ -37,149 +55,188 @@ export class SyncManager {
       this.saveListener = undefined;
     }
 
-    // Watcher
-    if (cfg.watch) {
-      if (!this.watcher) this.installWatcher();
-    } else {
-      this.disposeWatcher();
+    // Watchers — install per folder if that folder enables `watch`.
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    const wanted = new Set<string>();
+    for (const f of folders) {
+      const cfg = readConfig(f.uri);
+      if (cfg.watch) wanted.add(f.uri.fsPath);
+    }
+    // Remove watchers no longer wanted.
+    for (const [fsPath, entry] of this.watchers) {
+      if (!wanted.has(fsPath)) {
+        for (const d of entry.disposables) d.dispose();
+        entry.watcher.dispose();
+        this.watchers.delete(fsPath);
+      }
+    }
+    // Add new ones.
+    for (const f of folders) {
+      if (!wanted.has(f.uri.fsPath)) continue;
+      if (this.watchers.has(f.uri.fsPath)) continue;
+      this.installWatcherForFolder(f);
     }
   }
 
-  private installWatcher(): void {
-    const root = this.localRoot();
-    if (!root) return;
-    const pattern = new vscode.RelativePattern(root, '**/*');
-    this.watcher = vscode.workspace.createFileSystemWatcher(pattern);
-    this.watcherDisposables.push(
-      this.watcher.onDidCreate((uri) => this.pushFile(uri).catch(() => {})),
-      this.watcher.onDidChange((uri) => this.pushFile(uri).catch(() => {})),
-      this.watcher.onDidDelete((uri) => this.handleDelete(uri).catch(() => {})),
-    );
+  private anyFolderHas(key: 'syncOnSave' | 'watch'): boolean {
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    if (folders.length === 0) return readConfig()[key];
+    return folders.some((f) => readConfig(f.uri)[key]);
   }
 
-  private disposeWatcher(): void {
-    for (const d of this.watcherDisposables) d.dispose();
-    this.watcherDisposables = [];
-    this.watcher?.dispose();
-    this.watcher = undefined;
+  private installWatcherForFolder(folder: vscode.WorkspaceFolder): void {
+    const pattern = new vscode.RelativePattern(folder, '**/*');
+    const watcher = vscode.workspace.createFileSystemWatcher(pattern);
+    const disposables: vscode.Disposable[] = [
+      watcher.onDidCreate((uri) => this.pushPath(uri).catch(() => {})),
+      watcher.onDidChange((uri) => this.pushFile(uri).catch(() => {})),
+      watcher.onDidDelete((uri) => this.handleDelete(uri).catch(() => {})),
+    ];
+    this.watchers.set(folder.uri.fsPath, { watcher, disposables });
   }
 
-  /** Push a single file to remote. */
+  // ---------- Public commands ----------
+
+  /** Push a file or directory based on its kind. */
+  async pushPath(uri: vscode.Uri): Promise<void> {
+    const kind = await this.classify(uri);
+    if (kind === 'dir') return this.pushDir(uri);
+    return this.pushFile(uri);
+  }
+
+  /** Pull a file or directory based on its (local) kind. */
+  async pullPath(uri: vscode.Uri): Promise<void> {
+    const kind = await this.classify(uri);
+    if (kind === 'dir') return this.pullDir(uri);
+    return this.pullFile(uri);
+  }
+
   async pushFile(uri: vscode.Uri): Promise<void> {
-    const cfg = readConfig();
-    const err = validate(cfg);
-    if (err) {
-      this.logger.warn(`skip push: ${err.reason}`);
-      return;
-    }
-    const root = this.localRoot();
-    if (!root) {
-      this.logger.warn('skip push: no workspace folder');
-      return;
-    }
-    const rel = path.relative(root, uri.fsPath);
-    if (rel.startsWith('..')) {
-      this.logger.warn(`skip push: ${uri.fsPath} is outside local root ${root}`);
-      return;
-    }
-    await this.runOne({
-      cfg,
-      direction: 'push',
-      localPath: uri.fsPath,
-      remoteRelPath: rel,
-      isFullSync: false,
-      label: `push ${rel}`,
-      key: rel,
-    });
+    return this.singlePath(uri, 'push', 'file');
   }
 
-  /** Pull a single file from remote, overwriting local. */
   async pullFile(uri: vscode.Uri): Promise<void> {
-    const cfg = readConfig();
-    if (!cfg.allowPull) {
-      vscode.window.showWarningMessage('Rsync: pull is disabled (rsyncSync.allowPull = false).');
+    return this.singlePath(uri, 'pull', 'file');
+  }
+
+  async pushDir(uri: vscode.Uri): Promise<void> {
+    return this.singlePath(uri, 'push', 'dir');
+  }
+
+  async pullDir(uri: vscode.Uri): Promise<void> {
+    return this.singlePath(uri, 'pull', 'dir');
+  }
+
+  /** Push every workspace folder in turn. Each folder uses its own scoped config. */
+  async pushAll(): Promise<void> {
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    if (folders.length === 0) {
+      vscode.window.showErrorMessage(vscode.l10n.t('Rsync: no workspace folder open.'));
+      return;
+    }
+    for (const f of folders) await this.fullSync(f, 'push');
+  }
+
+  /** Pull every workspace folder in turn. */
+  async pullAll(): Promise<void> {
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    if (folders.length === 0) {
+      vscode.window.showErrorMessage(vscode.l10n.t('Rsync: no workspace folder open.'));
+      return;
+    }
+    for (const f of folders) await this.fullSync(f, 'pull');
+  }
+
+  // ---------- Internals ----------
+
+  private async classify(uri: vscode.Uri): Promise<Kind> {
+    try {
+      const stat = fs.statSync(uri.fsPath);
+      return stat.isDirectory() ? 'dir' : 'file';
+    } catch {
+      return 'file';
+    }
+  }
+
+  private async singlePath(uri: vscode.Uri, op: Op, kind: Kind): Promise<void> {
+    const cfg = readConfig(uri);
+    if (op === 'pull' && !cfg.allowPull) {
+      vscode.window.showWarningMessage(vscode.l10n.t('Rsync: pull is disabled (rsyncSync.allowPull = false).'));
       return;
     }
     const err = validate(cfg);
     if (err) {
-      this.logger.warn(`skip pull: ${err.reason}`);
+      const msg = vscode.l10n.t('Rsync: {0}', err.reason);
+      this.logger.warn(msg);
+      vscode.window.showErrorMessage(msg);
       return;
     }
-    const root = this.localRoot();
-    if (!root) return;
+    const root = resolveLocalRoot(uri);
+    if (!root) {
+      this.logger.warn(`skip ${op}: no workspace folder for ${uri.fsPath}`);
+      return;
+    }
     const rel = path.relative(root, uri.fsPath);
-    if (rel.startsWith('..')) {
-      this.logger.warn(`skip pull: ${uri.fsPath} is outside local root ${root}`);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) {
+      this.logger.warn(`skip ${op}: ${uri.fsPath} is outside local root ${root}`);
       return;
     }
+    const localPath = kind === 'dir' ? ensureTrailingSlash(uri.fsPath) : uri.fsPath;
+    const remoteRel = rel === '' ? '' : rel;
+    const label = vscode.l10n.t(
+      op === 'push' ? 'push {0}' : 'pull {0}',
+      rel || '.',
+    );
+
     await this.runOne({
       cfg,
-      direction: 'pull',
-      localPath: uri.fsPath,
-      remoteRelPath: rel,
-      isFullSync: false,
-      label: `pull ${rel}`,
-      key: rel,
+      direction: op,
+      localPath,
+      remoteRelPath: remoteRel,
+      isFullSync: kind === 'dir',
+      label,
+      key: `${root}::${rel}`,
+      remoteTrailingSlash: kind === 'dir',
     });
   }
 
-  /** Push the full workspace (directory contents) to remote. */
-  async pushAll(): Promise<void> {
-    const cfg = readConfig();
-    const err = validate(cfg);
-    if (err) { vscode.window.showErrorMessage(`Rsync: ${err.reason}`); return; }
-    const root = this.localRoot();
-    if (!root) { vscode.window.showErrorMessage('Rsync: no workspace folder open.'); return; }
-    await this.runOne({
-      cfg,
-      direction: 'push',
-      localPath: ensureTrailingSlash(root),
-      remoteRelPath: '',
-      isFullSync: true,
-      label: 'push all',
-      key: '__all__',
-    });
-  }
-
-  /** Pull the full workspace from remote. */
-  async pullAll(): Promise<void> {
-    const cfg = readConfig();
-    if (!cfg.allowPull) {
-      vscode.window.showWarningMessage('Rsync: pull is disabled (rsyncSync.allowPull = false).');
+  private async fullSync(folder: vscode.WorkspaceFolder, op: Op): Promise<void> {
+    const cfg = readConfig(folder.uri);
+    if (op === 'pull' && !cfg.allowPull) {
+      this.logger.warn(`skip pull all (${folder.name}): allowPull = false`);
       return;
     }
     const err = validate(cfg);
-    if (err) { vscode.window.showErrorMessage(`Rsync: ${err.reason}`); return; }
-    const root = this.localRoot();
-    if (!root) { vscode.window.showErrorMessage('Rsync: no workspace folder open.'); return; }
-
-    if (cfg.deleteOnSync) {
+    if (err) {
+      this.logger.warn(`skip ${op} all (${folder.name}): ${err.reason}`);
+      return;
+    }
+    if (op === 'pull' && cfg.deleteOnSync) {
       const ok = await vscode.window.showWarningMessage(
-        'Pull All with --delete will REMOVE local files that are absent on the remote. Continue?',
-        { modal: true }, 'Continue',
+        vscode.l10n.t('Pull All for "{0}" with --delete will REMOVE local files that are absent on the remote. Continue?', folder.name),
+        { modal: true }, vscode.l10n.t('Continue'),
       );
-      if (ok !== 'Continue') return;
+      if (ok !== vscode.l10n.t('Continue')) return;
     }
-
+    const root = resolveLocalRoot(folder.uri) ?? folder.uri.fsPath;
+    const label = vscode.l10n.t(op === 'push' ? 'push all ({0})' : 'pull all ({0})', folder.name);
     await this.runOne({
       cfg,
-      direction: 'pull',
+      direction: op,
       localPath: ensureTrailingSlash(root),
-      // Remote source must end with '/' to copy contents, not the folder itself.
       remoteRelPath: '',
       isFullSync: true,
-      label: 'pull all',
-      key: '__all__',
-      // For pull, we need the remote source to end with '/' too.
+      label,
+      key: `${folder.uri.fsPath}::__all__`,
       remoteTrailingSlash: true,
     });
   }
 
-  /** When a local file is deleted, sync the parent directory with --delete to mirror. */
+  /** When a local file/dir is deleted, sync its parent dir with --delete to mirror. */
   private async handleDelete(uri: vscode.Uri): Promise<void> {
-    const cfg = readConfig();
+    const cfg = readConfig(uri);
     if (validate(cfg)) return;
-    const root = this.localRoot();
+    const root = resolveLocalRoot(uri);
     if (!root) return;
     const rel = path.relative(root, uri.fsPath);
     if (rel.startsWith('..')) return;
@@ -194,25 +251,14 @@ export class SyncManager {
       localPath: ensureTrailingSlash(localParent),
       remoteRelPath: remoteRel,
       isFullSync: false,
-      // Force --delete on this single directory regardless of deleteOnSync.
-      label: `delete ${rel}`,
-      key: parentRel,
+      label: vscode.l10n.t('delete {0}', rel),
+      key: `${root}::${parentRel}`,
       forceDelete: true,
       remoteTrailingSlash: true,
     });
   }
 
-  private async runOne(opts: {
-    cfg: RsyncConfig;
-    direction: Direction;
-    localPath: string;
-    remoteRelPath: string;
-    isFullSync: boolean;
-    label: string;
-    key: string;
-    forceDelete?: boolean;
-    remoteTrailingSlash?: boolean;
-  }): Promise<void> {
+  private async runOne(opts: RunOpts): Promise<void> {
     const { cfg, direction, localPath, remoteRelPath, isFullSync, label, key, forceDelete, remoteTrailingSlash } = opts;
 
     const prev = this.queues.get(key) ?? Promise.resolve();
@@ -223,11 +269,9 @@ export class SyncManager {
       if (forceDelete) extra.push('--delete');
 
       let remoteRel = remoteRelPath;
-      if (remoteTrailingSlash && remoteRel && !remoteRel.endsWith('/')) {
-        remoteRel = remoteRel + '/';
-      } else if (remoteTrailingSlash && remoteRel === '') {
-        // empty rel + trailing slash means root content — buildArgs will append '/'.
-        remoteRel = '/';
+      if (remoteTrailingSlash) {
+        if (remoteRel === '') remoteRel = '/';
+        else if (!remoteRel.endsWith('/')) remoteRel = remoteRel + '/';
       }
 
       try {
@@ -241,17 +285,22 @@ export class SyncManager {
         });
         const result = await runRsync(cfg.rsyncPath, argv, this.logger);
         if (result.code === 0) {
-          this.statusBar.set('idle', cfg.sshHost, `last: ${label}`);
+          this.statusBar.set('idle', cfg.sshHost, vscode.l10n.t('last: {0}', label));
         } else {
-          this.statusBar.set('error', cfg.sshHost, `${label} failed (exit ${result.code})`);
-          vscode.window.showErrorMessage(`Rsync ${label} failed (exit ${result.code}). See output for details.`, 'Show Log')
-            .then((p) => { if (p === 'Show Log') this.logger.show(); });
+          const detail = vscode.l10n.t('{0} failed (exit {1})', label, String(result.code));
+          this.statusBar.set('error', cfg.sshHost, detail);
+          vscode.window.showErrorMessage(
+            vscode.l10n.t('Rsync {0} failed (exit {1}). See output for details.', label, String(result.code)),
+            vscode.l10n.t('Show Log'),
+          ).then((p) => { if (p === vscode.l10n.t('Show Log')) this.logger.show(); });
         }
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         this.statusBar.set('error', cfg.sshHost, msg);
-        vscode.window.showErrorMessage(`Rsync ${label} error: ${msg}`, 'Show Log')
-          .then((p) => { if (p === 'Show Log') this.logger.show(); });
+        vscode.window.showErrorMessage(
+          vscode.l10n.t('Rsync {0} error: {1}', label, msg),
+          vscode.l10n.t('Show Log'),
+        ).then((p) => { if (p === vscode.l10n.t('Show Log')) this.logger.show(); });
       }
     });
 
@@ -259,22 +308,17 @@ export class SyncManager {
     try {
       await next;
     } finally {
-      // Drop the entry if it's still the latest, to bound the map size.
       if (this.queues.get(key) === next) this.queues.delete(key);
     }
   }
 
-  private localRoot(): string | undefined {
-    const cfg = readConfig();
-    if (cfg.localPath) return cfg.localPath;
-    const folder = vscode.workspace.workspaceFolders?.[0];
-    return folder?.uri.fsPath;
-  }
-
-  private refreshStatusBar(cfg: RsyncConfig): void {
+  private refreshStatusBar(): void {
+    // Pick the first folder's config for the status bar (or top-level when no folders).
+    const first = vscode.workspace.workspaceFolders?.[0];
+    const cfg = readConfig(first?.uri);
     this.statusBar.setVisible(cfg.showStatusBar);
     if (!cfg.sshHost || !cfg.remotePath) {
-      this.statusBar.set('disabled', undefined, 'Rsync Sync — set sshHost and remotePath');
+      this.statusBar.set('disabled', undefined, vscode.l10n.t('Rsync Sync — set sshHost and remotePath'));
     } else {
       this.statusBar.set('idle', cfg.sshHost);
     }
@@ -282,7 +326,11 @@ export class SyncManager {
 
   dispose(): void {
     this.saveListener?.dispose();
-    this.disposeWatcher();
+    for (const entry of this.watchers.values()) {
+      for (const d of entry.disposables) d.dispose();
+      entry.watcher.dispose();
+    }
+    this.watchers.clear();
   }
 }
 

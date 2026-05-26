@@ -1,0 +1,28 @@
+{
+  "ext.displayName": "Rsync Sync",
+  "ext.description": "Sync local workspace with a remote server via rsync over SSH (reuses ~/.ssh/config). Multi-root, three-tier config, English / 简体中文 / 繁體中文.",
+
+  "cmd.push": "Push to Remote",
+  "cmd.pull": "Pull from Remote",
+  "cmd.pushAll": "Push All Folders to Remote",
+  "cmd.pullAll": "Pull All Folders from Remote",
+  "cmd.pushFile": "Push (File or Folder) to Remote",
+  "cmd.pullFile": "Pull (File or Folder) from Remote",
+  "cmd.toggleWatch": "Toggle Watch Mode",
+  "cmd.toggleSyncOnSave": "Toggle Sync on Save",
+  "cmd.showLog": "Show Output",
+
+  "cfg.sshHost": "SSH host alias defined in ~/.ssh/config (e.g. 'myserver'). Authentication, jump hosts and key paths are read from your SSH config.",
+  "cfg.remotePath": "Absolute path on the remote host that mirrors the local workspace folder.",
+  "cfg.localPath": "Local root to sync. Empty = the workspace folder this setting belongs to.",
+  "cfg.syncOnSave": "Push the saved file to remote on every save.",
+  "cfg.watch": "Watch the workspace folder and auto-push on create/change/delete.",
+  "cfg.allowPull": "Enable pull commands (remote -> local). Disable to make sync push-only.",
+  "cfg.deleteOnSync": "Pass --delete to rsync on full directory sync. WARNING: removes files at the destination that don't exist at the source.",
+  "cfg.respectGitignore": "Honor .gitignore rules during sync (rsync --filter=':- .gitignore').",
+  "cfg.excludes": "Patterns passed to rsync --exclude=.",
+  "cfg.extraArgs": "Extra arguments forwarded to rsync (e.g. \"--dry-run\", \"--progress\").",
+  "cfg.rsyncPath": "Path to the local rsync binary.",
+  "cfg.sshConfigPath": "Optional explicit path to an SSH config file. Empty uses ssh's default (~/.ssh/config).",
+  "cfg.showStatusBar": "Show sync status in the status bar."
+}

@@ -1,0 +1,28 @@
+{
+  "ext.displayName": "Rsync 同步",
+  "ext.description": "通过 rsync over SSH 在本地工作区与远端服务器之间同步（复用 ~/.ssh/config）。支持多根工作区、三级配置，提供英文 / 简体中文 / 繁體中文。",
+
+  "cmd.push": "推送到远端",
+  "cmd.pull": "从远端拉取",
+  "cmd.pushAll": "将所有文件夹推送到远端",
+  "cmd.pullAll": "从远端拉取所有文件夹",
+  "cmd.pushFile": "推送（文件或目录）到远端",
+  "cmd.pullFile": "从远端拉取（文件或目录）",
+  "cmd.toggleWatch": "切换监听模式",
+  "cmd.toggleSyncOnSave": "切换“保存时同步”",
+  "cmd.showLog": "显示输出",
+
+  "cfg.sshHost": "在 ~/.ssh/config 中定义的 SSH 主机别名（例如 'myserver'）。认证、跳板机、密钥路径全部沿用您的 SSH 配置。",
+  "cfg.remotePath": "远端主机上的绝对路径，与该工作区文件夹一一对应。",
+  "cfg.localPath": "要同步的本地根目录。留空 = 该设置所属的工作区文件夹。",
+  "cfg.syncOnSave": "每次保存时将该文件推送到远端。",
+  "cfg.watch": "监听该工作区文件夹，在新增/修改/删除时自动推送。",
+  "cfg.allowPull": "启用拉取命令（远端 → 本地）。关闭后变为仅推送模式。",
+  "cfg.deleteOnSync": "整目录同步时给 rsync 添加 --delete。警告：会删除目标端不存在于源端的文件。",
+  "cfg.respectGitignore": "同步时尊重 .gitignore（rsync --filter=':- .gitignore'）。",
+  "cfg.excludes": "传给 rsync 的 --exclude= 模式列表。",
+  "cfg.extraArgs": "额外传给 rsync 的参数（例如 \"--dry-run\"、\"--progress\"）。",
+  "cfg.rsyncPath": "本地 rsync 可执行文件路径。",
+  "cfg.sshConfigPath": "可选的 SSH 配置文件路径，留空则使用 ssh 默认（~/.ssh/config）。",
+  "cfg.showStatusBar": "在状态栏显示同步状态。"
+}
