@@ -2,9 +2,13 @@
   "name": "rsync-sync",
   "displayName": "%ext.displayName%",
   "description": "%ext.description%",
-  "version": "0.2.0",
+  "version": "0.0.0",
   "publisher": "local",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shanhaoli/rsync-vsc-plugin.git"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
