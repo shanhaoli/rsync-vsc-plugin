@@ -2,13 +2,18 @@
   "name": "rsync-sync",
   "displayName": "%ext.displayName%",
   "description": "%ext.description%",
-  "version": "0.1.0",
-  "publisher": "local",
+  "version": "0.1.1",
+  "publisher": "shanhaoli",
   "license": "MIT",
+  "icon": "icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/shanhaoli/rsync-vsc-plugin.git"
   },
+  "bugs": {
+    "url": "https://github.com/shanhaoli/rsync-vsc-plugin/issues"
+  },
+  "homepage": "https://github.com/shanhaoli/rsync-vsc-plugin#readme",
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -211,7 +216,9 @@
   "scripts": {
     "compile": "tsc -p .",
     "watch": "tsc -w -p .",
-    "package": "vsce package --allow-missing-repository",
+    "package": "vsce package",
+    "publish": "vsce publish",
+    "publish:ovsx": "ovsx publish",
     "vscode:prepublish": "npm run compile",
     "release": "standard-version",
     "release:dry": "standard-version --dry-run",
