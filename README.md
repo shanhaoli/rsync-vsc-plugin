@@ -150,6 +150,17 @@ so rsync mirrors **contents**, not the directory itself.
 
 Same-path operations are queued serially; different paths run in parallel.
 
+## Install
+
+- **VS Code Marketplace** (VS Code): search for *Rsync Sync* in the
+  Extensions view, or install with
+  `code --install-extension shanhaoli.rsync-sync`.
+- **Open VSX** (Cursor / VSCodium / Codespaces): search for *Rsync Sync*
+  in the Extensions view (Cursor uses Open VSX by default).
+- **From a local `.vsix`**: download from the
+  [Releases page](https://github.com/shanhaoli/rsync-vsc-plugin/releases)
+  and run *Extensions: Install from VSIX…*.
+
 ## Build
 
 ```bash
@@ -158,11 +169,24 @@ npm run compile     # tsc -> out/
 # Press F5 in this folder to launch an Extension Development Host.
 ```
 
-To produce a `.vsix` you can install in VS Code/Cursor:
+To produce a `.vsix` locally:
 
 ```bash
-npx vsce package
+npm run package
 # then in Cursor / VS Code: "Extensions: Install from VSIX..."
+```
+
+## Publish
+
+Maintainers only.
+
+```bash
+# VS Code Marketplace (requires a Personal Access Token from https://dev.azure.com)
+npx vsce login shanhaoli
+npm run publish
+
+# Open VSX Registry (for Cursor / VSCodium; requires a token from https://open-vsx.org)
+npx ovsx publish -p <OVSX_TOKEN>
 ```
 
 ## Safety notes

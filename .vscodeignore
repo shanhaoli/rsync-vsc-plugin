@@ -7,3 +7,7 @@ tsconfig.json
 .git/**
 node_modules/**
 !node_modules/.bin/**
+.versionrc.json
+.claude/**
+**/.DS_Store
+*.vsix
